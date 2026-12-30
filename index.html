@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מנהל משימות — כרטיסייה קבועה</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Heebo', 'system-ui', '-apple-system', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-attachment: fixed;
+    }
+    header > div:last-child button { min-width: 6.5rem; height: 2.25rem; }
+    #taskForm input:not([type=file]), #taskForm select { height: 2.75rem; width: 100%; }
+    #taskForm > input, #taskForm > select { align-self: end; }
+    #stats > div { text-align: center; }
+    article[data-id] { flex-direction: column !important; align-items: stretch !important; }
+    article[data-id] > div:last-child { justify-content: flex-start; border-top: 1px solid rgba(100,116,139,.2); padding-top: .6rem; }
+    article[data-id] .del-btn { margin-inline-start: auto; }
+    .glass {
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .mesh-bg {
+      background:
+        radial-gradient(circle at 12% 14%, rgba(99, 102, 241, 0.16), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(14, 165, 233, 0.15), transparent 40%),
+        radial-gradient(circle at 50% 95%, rgba(244, 63, 94, 0.10), transparent 45%);
+    }
+    .dark .mesh-bg {
+      background:
+        radial-gradient(circle at 12% 14%, rgba(99, 102, 241, 0.22), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(14, 165, 233, 0.16), transparent 40%),
+        radial-gradient(circle at 50% 95%, rgba(244, 63, 94, 0.14), transparent 45%);
+    }
+  </style>
+</head>
+<body class="mesh-bg min-h-screen bg-slate-100 text-slate-900 antialiased transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
+  <div class="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+    <!-- Header -->
+    <header class="glass mb-5 flex flex-col items-start gap-4 rounded-3xl border border-white/70 bg-white/75 p-4 shadow-lg shadow-slate-900/5 dark:border-slate-800/80 dark:bg-slate-900/75">
+      <div class="flex items-center gap-3">
+        <div class="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-sky-500 text-xl text-white shadow-md shadow-indigo-500/25">
+          ✓
+          <span id="openBadgeDot" class="absolute -top-1 -left-1 hidden h-3.5 w-3.5 rounded-full border-2 border-white bg-rose-500 dark:border-slate-900"></span>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight sm:text-xl">מנהל משימות — כרטיסייה קבועה</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">ריכוז משימות, מענה למיילים ותזכורות קופצות בזמן אמת</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="testReminderBtn" type="button" class="rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900/70">
+          בדוק תזכורת עכשיו
+        </button>
+        <button id="soundBtn" type="button" aria-pressed="true" class="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800">
+          צליל: פעיל
+        </button>
+        <button id="notifBtn" type="button" class="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800">
+          הפעל התראות
+        </button>
+        <button id="themeBtn" type="button" class="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800" aria-label="החלף ערכת נושא">
+          מצב כהה
+        </button>
+        <button id="exportBtn" type="button" class="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800">
+          ייצוא
+        </button>
+        <button id="importBtn" type="button" class="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800">
+          ייבוא
+        </button>
+        <input id="importInput" type="file" accept="application/json" class="hidden" />
+      </div>
+    </header>
+
+    <!-- In-app Toast -->
+    <div id="toast" role="status" class="glass fixed bottom-5 left-5 z-40 hidden items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-900/90 px-4 py-3 text-xs font-semibold text-white shadow-xl dark:border-slate-700">
+      <span id="toastText"></span>
+      <button id="toastClose" type="button" class="rounded-lg bg-white/15 px-2 py-0.5 text-[11px] hover:bg-white/25">✕</button>
+    </div>
+
+    <!-- Reminder Banner -->
+    <div id="reminderBanner" role="alert" class="glass mb-5 hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-amber-950 shadow-md dark:border-amber-500/40 dark:bg-amber-950/75 dark:text-amber-100">
+      <div class="flex items-center gap-2.5 text-xs font-bold sm:text-sm">
+        <span>🔔</span>
+        <span id="reminderText"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="snoozeAll15Btn" type="button" class="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-amber-700">
+          דחה הכול 15 דק׳
+        </button>
+        <button id="dismissReminderBtn" type="button" class="rounded-xl border border-amber-400/60 bg-white/70 px-3 py-1.5 text-xs font-bold text-amber-950 transition hover:bg-white dark:bg-slate-900/60 dark:text-amber-100">
+          סגור
+        </button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <section id="stats" class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"></section>
+
+    <!-- Task Creation / Edit Form -->
+    <section class="glass mb-5 rounded-3xl border border-white/70 bg-white/80 p-4 shadow-lg shadow-slate-900/5 sm:p-5 dark:border-slate-800/80 dark:bg-slate-900/80">
+      <form id="taskForm" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <input id="titleInput" type="text" required placeholder="כותרת המשימה או המייל (למשל: להגיב להצעת מחיר)" class="rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 sm:col-span-2 dark:border-slate-700 dark:bg-slate-800/90" />
+
+        <select id="typeInput" aria-label="סוג משימה" class="rounded-2xl border border-slate-200/90 bg-white/90 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-800/90">
+          <option value="task">משימה</option>
+          <option value="email">תגובה למייל</option>
+          <option value="followup">מעקב / פולואפ</option>
+        </select>
+
+        <select id="priorityInput" aria-label="חשיבות" class="rounded-2xl border border-slate-200/90 bg-white/90 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-800/90">
+          <option value="medium">חשיבות: בינונית</option>
+          <option value="high">חשיבות: גבוהה</option>
+          <option value="low">חשיבות: נמוכה</option>
+        </select>
+
+        <div class="flex flex-col gap-1 sm:col-span-2 ">
+          <label for="reminderInput" class="px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">זמן תזכורת מדויק</label>
+          <input id="reminderInput" type="datetime-local" class="rounded-2xl border border-slate-200/90 bg-white/90 px-3.5 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-800/90" />
+        </div>
+
+        <div class="flex flex-col justify-end gap-1.5 sm:col-span-2 ">
+          <span class="px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">טיוטות מענה מהירות</span>
+          <div id="draftChips" class="flex flex-wrap gap-1.5">
+            <button type="button" data-draft="תודה על העדכון, אבדוק ואחזור אליך בהקדם." class="rounded-full border border-indigo-200/80 bg-indigo-50/80 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-950/60 dark:text-indigo-200">
+              אבדוק ואחזור
+            </button>
+            <button type="button" data-draft="קיבלתי, מאשרת את הפרטים וממשיכה לטיפול." class="rounded-full border border-sky-200/80 bg-sky-50/80 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-950/60 dark:text-sky-200">
+              מאשרת ומטפלת
+            </button>
+            <button type="button" data-draft="האם נוכל לקבוע שיחה קצרה מחר בבוקר?" class="rounded-full border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-200">
+              שיחה מחר
+            </button>
+          </div>
+        </div>
+
+        <textarea id="notesInput" rows="2" placeholder="הערות, קישור למייל או טיוטת תשובה..." class="rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 sm:col-span-2  dark:border-slate-700 dark:bg-slate-800/90"></textarea>
+
+        <div class="flex items-center justify-end gap-2 sm:col-span-2 ">
+          <button id="cancelEditBtn" type="button" class="hidden rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            ביטול עריכה
+          </button>
+          <button id="submitBtn" type="submit" class="rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110">
+            הוסף משימה
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Toolbar: Filters, Search & Sort -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div id="statusFilters" class="flex flex-wrap gap-1.5">
+        <button type="button" data-filter="all" class="chip active rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm">הכול</button>
+        <button type="button" data-filter="open" class="chip rounded-full border border-white/70 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">פתוחות</button>
+        <button type="button" data-filter="email" class="chip rounded-full border border-white/70 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">מיילים</button>
+        <button type="button" data-filter="high" class="chip rounded-full border border-white/70 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">דחופות</button>
+        <button type="button" data-filter="done" class="chip rounded-full border border-white/70 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200">הושלמו</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="searchInput" type="search" placeholder="חיפוש משימה או טיוטה..." class="w-48 rounded-xl border border-white/70 bg-white/85 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 sm:w-56 dark:border-slate-700 dark:bg-slate-900/80" />
+        <select id="sortSelect" aria-label="מיון" class="rounded-xl border border-white/70 bg-white/85 px-3 py-1.5 text-xs font-semibold outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900/80">
+          <option value="smart">מיון חכם</option>
+          <option value="reminder">לפי תזכורת</option>
+          <option value="newest">הכי חדשות</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Tasks List -->
+    <main id="taskList" class="space-y-2.5"></main>
+  </div>
+
+  <!-- Exact-Time Reminder Pop-Up Modal -->
+  <div id="reminderModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="glass w-full max-w-md rounded-3xl border border-white/70 bg-white/95 p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900/95">
+      <div class="mb-3 flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-rose-500 text-lg font-extrabold text-white shadow-md shadow-rose-500/25">
+            🔔
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">תזכורת קופצת</span>
+              <span id="modalQueueCount" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400"></span>
+            </div>
+            <h2 id="modalTitle" class="mt-1 text-base font-extrabold text-slate-900 dark:text-white"></h2>
+          </div>
+        </div>
+        <button id="modalCloseBtn" type="button" aria-label="סגור חלון תזכורת" class="rounded-xl border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">✕</button>
+      </div>
+
+      <p id="modalNotes" class="mb-4 hidden whitespace-pre-wrap rounded-2xl bg-slate-100/90 px-3.5 py-2.5 text-xs text-slate-700 dark:bg-slate-800/90 dark:text-slate-200"></p>
+
+      <div class="mb-4 flex flex-wrap gap-1.5">
+        <button type="button" data-modal-snooze="15m" class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">דחה 15 דק׳</button>
+        <button type="button" data-modal-snooze="1h" class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">דחה שעה</button>
+        <button type="button" data-modal-snooze="tomorrow" class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">מחר 9:00</button>
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <button id="modalDismissBtn" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">הבנתי</button>
+        <button id="modalDoneBtn" type="button" class="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-500/20 hover:brightness-110">סמן כהושלם</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'pinned_task_hub_v2';
+      const THEME_KEY = 'pinned_task_hub_theme';
+      const SOUND_KEY = 'pinned_task_hub_sound';
+
+      const PRIO_WEIGHT = { high: 3, medium: 2, low: 1 };
+      const PRIO_LABEL = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
+      const TYPE_LABEL = { task: 'משימה', email: 'מייל', followup: 'מעקב' };
+
+      let tasks = loadTasks();
+      let activeFilter = 'all';
+      let editingId = null;
+      let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
+      let modalQueue = [];
+      let activeModalTaskId = null;
+      let audioCtx = null;
+      let toastTimer = null;
+      let triggeredIds = [];
+
+      const els = {
+        form: document.getElementById('taskForm'),
+        title: document.getElementById('titleInput'),
+        type: document.getElementById('typeInput'),
+        priority: document.getElementById('priorityInput'),
+        reminder: document.getElementById('reminderInput'),
+        notes: document.getElementById('notesInput'),
+        submitBtn: document.getElementById('submitBtn'),
+        cancelEditBtn: document.getElementById('cancelEditBtn'),
+        list: document.getElementById('taskList'),
+        stats: document.getElementById('stats'),
+        search: document.getElementById('searchInput'),
+        sort: document.getElementById('sortSelect'),
+        themeBtn: document.getElementById('themeBtn'),
+        soundBtn: document.getElementById('soundBtn'),
+        testReminderBtn: document.getElementById('testReminderBtn'),
+        notifBtn: document.getElementById('notifBtn'),
+        exportBtn: document.getElementById('exportBtn'),
+        importBtn: document.getElementById('importBtn'),
+        importInput: document.getElementById('importInput'),
+        toast: document.getElementById('toast'),
+        toastText: document.getElementById('toastText'),
+        toastClose: document.getElementById('toastClose'),
+        reminderBanner: document.getElementById('reminderBanner'),
+        reminderText: document.getElementById('reminderText'),
+        dismissReminderBtn: document.getElementById('dismissReminderBtn'),
+        snoozeAll15Btn: document.getElementById('snoozeAll15Btn'),
+        openBadgeDot: document.getElementById('openBadgeDot'),
+        reminderModal: document.getElementById('reminderModal'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalNotes: document.getElementById('modalNotes'),
+        modalQueueCount: document.getElementById('modalQueueCount'),
+        modalCloseBtn: document.getElementById('modalCloseBtn'),
+        modalDismissBtn: document.getElementById('modalDismissBtn'),
+        modalDoneBtn: document.getElementById('modalDoneBtn'),
+      };
+
+      function showToast(msg) {
+        els.toastText.textContent = msg;
+        els.toast.classList.remove('hidden');
+        els.toast.classList.add('flex');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toast.classList.add('hidden');
+          els.toast.classList.remove('flex');
+        }, 3200);
+      }
+
+      function loadTasks() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch (err) {
+          showToast('שגיאה בשמירה מקומית');
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function toDatetimeLocalValue(date) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+
+      function formatDate(iso) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '';
+        return d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      }
+
+      function initTheme() {
+        const saved = localStorage.getItem(THEME_KEY);
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const isDark = saved ? saved === 'dark' : prefersDark;
+        document.documentElement.classList.toggle('dark', isDark);
+        els.themeBtn.textContent = isDark ? 'מצב בהיר' : 'מצב כהה';
+      }
+
+      function updateSoundButton() {
+        els.soundBtn.setAttribute('aria-pressed', String(soundEnabled));
+        els.soundBtn.textContent = soundEnabled ? 'צליל: פעיל' : 'צליל: מושתק';
+      }
+
+      function playAlertBeep() {
+        if (!soundEnabled) return;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!audioCtx) audioCtx = new AudioContextClass();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+          const notes = [880, 1175, 880, 1175, 880, 1175];
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.22);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.22);
+            gain.gain.exponentialRampToValueAtTime(0.7, now + idx * 0.22 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.22 + 0.2);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.22);
+            osc.stop(now + idx * 0.22 + 0.21);
+          });
+        } catch (err) {}
+      }
+
+      function computeSnoozeDate(mode) {
+        const d = new Date();
+        if (mode === '15m') d.setMinutes(d.getMinutes() + 15);
+        else if (mode === '1h') d.setHours(d.getHours() + 1);
+        else if (mode === 'tomorrow') {
+          d.setDate(d.getDate() + 1);
+          d.setHours(9, 0, 0, 0);
+        }
+        return toDatetimeLocalValue(d);
+      }
+
+      function snoozeTask(task, mode) {
+        task.reminder = computeSnoozeDate(mode);
+        task.notified = false;
+        task.done = false;
+        saveTasks();
+        render();
+        showToast('התזכורת נדחתה');
+      }
+
+      function renderStats() {
+        const open = tasks.filter((t) => !t.done);
+        const emails = open.filter((t) => t.type === 'email').length;
+        const high = open.filter((t) => t.priority === 'high').length;
+        const now = Date.now();
+        const dueCount = open.filter((t) => t.reminder && new Date(t.reminder).getTime() <= now).length;
+
+        els.openBadgeDot.classList.toggle('hidden', open.length === 0);
+        document.title = dueCount
+          ? `🔔 (${dueCount}) תזכורות — מנהל משימות`
+          : open.length
+            ? `(${open.length}) מנהל משימות`
+            : 'מנהל משימות — כרטיסייה קבועה';
+
+        const cards = [
+          { label: 'פתוחות', value: open.length, accent: 'text-indigo-600 dark:text-indigo-400' },
+          { label: 'מיילים למענה', value: emails, accent: 'text-sky-600 dark:text-sky-400' },
+          { label: 'חשיבות גבוהה', value: high, accent: 'text-rose-600 dark:text-rose-400' },
+          { label: 'לתשומת לב עכשיו', value: dueCount, accent: 'text-amber-600 dark:text-amber-400' },
+        ];
+
+        els.stats.innerHTML = cards
+          .map(
+            (c) => `
+              <div class="glass rounded-2xl border border-white/70 bg-white/80 px-4 py-3 shadow-sm dark:border-slate-800/80 dark:bg-slate-900/75">
+                <div class="text-2xl font-extrabold ${c.accent}">${c.value}</div>
+                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">${c.label}</div>
+              </div>
+            `
+          )
+          .join('');
+      }
+
+      function getFilteredSortedTasks() {
+        const q = els.search.value.trim().toLowerCase();
+        const items = tasks.filter((t) => {
+          if (activeFilter === 'open' && t.done) return false;
+          if (activeFilter === 'done' && !t.done) return false;
+          if (activeFilter === 'email' && (t.type !== 'email' || t.done)) return false;
+          if (activeFilter === 'high' && (t.priority !== 'high' || t.done)) return false;
+          if (!q) return true;
+          return `${t.title} ${t.notes || ''}`.toLowerCase().includes(q);
+        });
+
+        const mode = els.sort.value;
+        items.sort((a, b) => {
+          if (a.done !== b.done) return a.done ? 1 : -1;
+          if (mode === 'newest') return (b.createdAt || 0) - (a.createdAt || 0);
+          if (mode === 'reminder') {
+            const da = a.reminder ? new Date(a.reminder).getTime() : Infinity;
+            const db = b.reminder ? new Date(b.reminder).getTime() : Infinity;
+            return da - db;
+          }
+          const pw = (PRIO_WEIGHT[b.priority] || 0) - (PRIO_WEIGHT[a.priority] || 0);
+          if (pw !== 0) return pw;
+          const da = a.reminder ? new Date(a.reminder).getTime() : Infinity;
+          const db = b.reminder ? new Date(b.reminder).getTime() : Infinity;
+          return da - db;
+        });
+        return items;
+      }
+
+      function render() {
+        renderStats();
+        const items = getFilteredSortedTasks();
+        if (!items.length) {
+          els.list.innerHTML = `
+            <div class="glass rounded-3xl border border-dashed border-slate-300/90 bg-white/60 p-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-400">
+              אין משימות להצגה בסינון הנוכחי.
+            </div>
+          `;
+          return;
+        }
+
+        const now = Date.now();
+        const prioBorder = {
+          high: 'border-r-rose-500',
+          medium: 'border-r-amber-500',
+          low: 'border-r-emerald-500',
+        };
+        const prioBadge = {
+          high: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+          medium: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+          low: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+        };
+
+        els.list.innerHTML = items
+          .map((t) => {
+            const isDue = !t.done && t.reminder && new Date(t.reminder).getTime() <= now;
+            return `
+              <article data-id="${t.id}" class="glass flex flex-col gap-3 rounded-2xl border border-r-4 border-white/75 bg-white/85 p-4 shadow-sm transition hover:shadow-md sm:flex-row sm:items-start sm:justify-between dark:border-slate-800/80 dark:bg-slate-900/80 ${prioBorder[t.priority] || 'border-r-slate-400'} ${t.done ? 'opacity-60' : ''}">
+                <div class="flex items-start gap-3">
+                  <input type="checkbox" ${t.done ? 'checked' : ''} aria-label="סמן כהושלם" class="task-check mt-1 h-5 w-5 cursor-pointer rounded accent-indigo-600" />
+                  <div>
+                    <div class="text-sm font-bold sm:text-base ${t.done ? 'line-through text-slate-500' : ''}">${escapeHtml(t.title)}</div>
+                    ${t.notes ? `<p class="mt-1 whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">${escapeHtml(t.notes)}</p>` : ''}
+                    <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                      <span class="rounded-full px-2.5 py-0.5 ${prioBadge[t.priority] || ''}">חשיבות: ${PRIO_LABEL[t.priority] || 'בינונית'}</span>
+                      <span class="rounded-full bg-indigo-500/12 px-2.5 py-0.5 text-indigo-700 dark:text-indigo-300">${TYPE_LABEL[t.type] || 'משימה'}</span>
+                      ${t.reminder ? `<span class="rounded-full px-2.5 py-0.5 ${isDue ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}">${isDue ? 'הגיע הזמן: ' : 'תזכורת: '}${formatDate(t.reminder)}</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                  ${!t.done ? `
+                    <button type="button" data-snooze="15m" class="snooze-btn rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">+15 דק׳</button>
+                    <button type="button" data-snooze="1h" class="snooze-btn rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">+שעה</button>
+                    <button type="button" data-snooze="tomorrow" class="snooze-btn rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">מחר</button>
+                  ` : ''}
+                  <button type="button" class="edit-btn rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700">עריכה</button>
+                  <button type="button" class="del-btn rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-300">מחיקה</button>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+
+      function resetForm() {
+        editingId = null;
+        els.form.reset();
+        els.submitBtn.textContent = 'הוסף משימה';
+        els.cancelEditBtn.classList.add('hidden');
+      }
+
+      function openNextModalReminder() {
+        if (activeModalTaskId) return;
+        const nextItem = modalQueue.shift();
+        if (!nextItem) {
+          els.reminderModal.classList.add('hidden');
+          els.reminderModal.classList.remove('flex');
+          return;
+        }
+        activeModalTaskId = nextItem.id;
+        els.modalTitle.textContent = nextItem.title;
+        if (nextItem.notes) {
+          els.modalNotes.textContent = nextItem.notes;
+          els.modalNotes.classList.remove('hidden');
+        } else {
+          els.modalNotes.classList.add('hidden');
+        }
+        els.modalQueueCount.textContent = modalQueue.length ? `+${modalQueue.length} נוספות` : '';
+        els.reminderModal.classList.remove('hidden');
+        els.reminderModal.classList.add('flex');
+      }
+
+      function notify(t) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        try {
+          const n = new Notification('תזכורת: ' + t.title, { body: t.notes || '', requireInteraction: true, tag: t.id, dir: 'rtl' });
+          n.onclick = () => { window.focus(); n.close(); };
+        } catch (err) {}
+      }
+
+      function enqueueReminderPopups(dueTasks) {
+        if (!dueTasks.length) return;
+        dueTasks.forEach((t) => {
+          const exists = modalQueue.some((q) => q.id === t.id) || activeModalTaskId === t.id;
+          if (!exists) {
+            modalQueue.push({ id: t.id, title: t.title, notes: t.notes || '' });
+          }
+        });
+        dueTasks.forEach(notify);
+        playAlertBeep();
+        openNextModalReminder();
+      }
+
+      function closeModalReminder() {
+        activeModalTaskId = null;
+        openNextModalReminder();
+      }
+
+      function checkReminders() {
+        const now = Date.now();
+        const due = tasks.filter((t) => !t.done && !t.notified && t.reminder && new Date(t.reminder).getTime() <= now);
+        if (!due.length) return;
+
+        triggeredIds = Array.from(new Set([...triggeredIds, ...due.map((t) => t.id)]));
+        due.forEach((t) => {
+          t.notified = true;
+        });
+        saveTasks();
+        els.reminderText.textContent = `תזכורת: ${due.map((t) => t.title).join(' • ')}`;
+        els.reminderBanner.classList.remove('hidden');
+        els.reminderBanner.classList.add('flex');
+        enqueueReminderPopups(due);
+        render();
+      }
+
+      els.form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = els.title.value.trim();
+        if (!title) return;
+
+        const payload = {
+          title,
+          type: els.type.value,
+          priority: els.priority.value,
+          reminder: els.reminder.value || '',
+          notes: els.notes.value.trim(),
+        };
+
+        if (editingId) {
+          tasks = tasks.map((t) => (t.id === editingId ? { ...t, ...payload, notified: false } : t));
+          showToast('המשימה עודכנה');
+        } else {
+          tasks.unshift({
+            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+            ...payload,
+            done: false,
+            notified: false,
+            createdAt: Date.now(),
+          });
+          showToast('המשימה נוספה');
+        }
+        saveTasks();
+        resetForm();
+        render();
+      });
+
+      els.cancelEditBtn.addEventListener('click', resetForm);
+
+      document.getElementById('draftChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-draft]');
+        if (!btn) return;
+        const draft = btn.dataset.draft;
+        els.notes.value = els.notes.value ? `${els.notes.value}\n${draft}` : draft;
+        els.notes.focus();
+      });
+
+      els.list.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-id]');
+        if (!card) return;
+        const task = tasks.find((t) => t.id === card.dataset.id);
+        if (!task) return;
+
+        if (e.target.classList.contains('task-check')) {
+          task.done = e.target.checked;
+          saveTasks();
+          render();
+        } else if (e.target.classList.contains('snooze-btn')) {
+          snoozeTask(task, e.target.dataset.snooze);
+        } else if (e.target.classList.contains('del-btn')) {
+          tasks = tasks.filter((t) => t.id !== task.id);
+          saveTasks();
+          render();
+          showToast('המשימה נמחקה');
+        } else if (e.target.classList.contains('edit-btn')) {
+          editingId = task.id;
+          els.title.value = task.title;
+          els.type.value = task.type;
+          els.priority.value = task.priority;
+          els.reminder.value = task.reminder || '';
+          els.notes.value = task.notes || '';
+          els.submitBtn.textContent = 'שמור שינויים';
+          els.cancelEditBtn.classList.remove('hidden');
+          els.title.focus();
+        }
+      });
+
+      document.getElementById('statusFilters').addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip');
+        if (!btn) return;
+        activeFilter = btn.dataset.filter;
+        document.querySelectorAll('#statusFilters .chip').forEach((c) => {
+          const isActive = c === btn;
+          c.classList.toggle('active', isActive);
+          c.className = isActive
+            ? 'chip active rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm'
+            : 'chip rounded-full border border-white/70 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-200';
+        });
+        render();
+      });
+
+      els.search.addEventListener('input', render);
+      els.sort.addEventListener('change', render);
+
+      els.themeBtn.addEventListener('click', () => {
+        const nextDark = !document.documentElement.classList.contains('dark');
+        document.documentElement.classList.toggle('dark', nextDark);
+        localStorage.setItem(THEME_KEY, nextDark ? 'dark' : 'light');
+        els.themeBtn.textContent = nextDark ? 'מצב בהיר' : 'מצב כהה';
+      });
+
+      els.soundBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        localStorage.setItem(SOUND_KEY, String(soundEnabled));
+        updateSoundButton();
+        if (soundEnabled) playAlertBeep();
+        showToast(soundEnabled ? 'צליל התזכורת הופעל' : 'צליל התזכורת הושתק');
+      });
+
+      els.notifBtn.addEventListener('click', async () => {
+        if (!('Notification' in window)) {
+          showToast('הדפדפן אינו תומך בהתראות מערכת');
+          return;
+        }
+        try {
+          const perm = await Notification.requestPermission();
+          els.notifBtn.textContent = perm === 'granted' ? 'התראות פעילות' : 'התראות נחסמו';
+          showToast(perm === 'granted' ? 'התראות מערכת הופעלו' : 'הרשאת ההתראות לא אושרה');
+        } catch (err) {
+          showToast('לא ניתן להפעיל התראות');
+        }
+      });
+
+      els.testReminderBtn.addEventListener('click', () => {
+        const sampleTask = tasks.find((t) => !t.done) || {
+          id: '__test_reminder__',
+          title: 'בדיקת תזכורת: להגיב למייל חשוב',
+          notes: 'זו תזכורת בדיקה כדי לוודא שהחלון הקופץ, הצליל והכותרת עובדים בזמן.',
+        };
+        enqueueReminderPopups([sampleTask]);
+      });
+
+      els.modalCloseBtn.addEventListener('click', closeModalReminder);
+      els.modalDismissBtn.addEventListener('click', closeModalReminder);
+
+      els.modalDoneBtn.addEventListener('click', () => {
+        const task = tasks.find((t) => t.id === activeModalTaskId);
+        if (task) {
+          task.done = true;
+          saveTasks();
+          render();
+          showToast('המשימה סומנה כהושלמה');
+        }
+        closeModalReminder();
+      });
+
+      document.querySelectorAll('[data-modal-snooze]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const task = tasks.find((t) => t.id === activeModalTaskId);
+          if (task) snoozeTask(task, btn.dataset.modalSnooze);
+          closeModalReminder();
+        });
+      });
+
+      els.snoozeAll15Btn.addEventListener('click', () => {
+        tasks.forEach((t) => {
+          if (triggeredIds.includes(t.id)) snoozeTask(t, '15m');
+        });
+        triggeredIds = [];
+        els.reminderBanner.classList.add('hidden');
+        els.reminderBanner.classList.remove('flex');
+      });
+
+      els.dismissReminderBtn.addEventListener('click', () => {
+        triggeredIds = [];
+        els.reminderBanner.classList.add('hidden');
+        els.reminderBanner.classList.remove('flex');
+      });
+
+      els.toastClose.addEventListener('click', () => {
+        els.toast.classList.add('hidden');
+        els.toast.classList.remove('flex');
+      });
+
+      els.exportBtn.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(tasks, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `tasks-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('המשימות יוצאו ל-JSON');
+      });
+
+      els.importBtn.addEventListener('click', () => els.importInput.click());
+      els.importInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          if (!Array.isArray(data)) throw new Error('Invalid format');
+          tasks = data;
+          saveTasks();
+          render();
+          showToast('המשימות יובאו בהצלחה');
+        } catch (err) {
+          showToast('קובץ JSON לא תקין');
+        }
+        e.target.value = '';
+      });
+
+      initTheme();
+      updateSoundButton();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        els.notifBtn.textContent = 'התראות פעילות';
+      }
+      render();
+      checkReminders();
+      try {
+        const worker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000)'])));
+        worker.onmessage = checkReminders;
+      } catch (err) {
+        setInterval(checkReminders, 1000);
+      }
+      setInterval(() => { if (activeModalTaskId) playAlertBeep(); }, 8000);
+      document.addEventListener('pointerdown', () => {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (C && !audioCtx) audioCtx = new C();
+        if (audioCtx) audioCtx.resume();
+      });
+    })();
+  </script>
+</body>
+</html>
